@@ -7,9 +7,10 @@
     if (!obj.entries || typeof obj.entries !== "object") obj.entries = {};
     obj.state = "UPDATE";
 
-    var HK_URL = "https://locket.ngocson25.workers.dev/assets/widget/frame_hk_shinchan.png?v=52";
-    var BUNNY_URL = "https://locket.ngocson25.workers.dev/assets/widget/frame_bunniesept.png?v=52";
+    var HK_URL = "https://locket.ngocson25.workers.dev/assets/widget/frame_hk_shinchan.png?v=53";
+    var BUNNY_URL = "https://locket.ngocson25.workers.dev/assets/widget/frame_bunniesept.png?v=53";
 
+    // Feature gates, Gold, paywall
     Object.assign(obj.entries, {
       feature_gates: JSON.stringify({
         app_icon_picker:"enabled", camera_roll:"enabled", camera_theme:"enabled",
@@ -52,15 +53,21 @@
       music_caption_song_preview_enabled:"true", link_caption_link_enabled:"true"
     });
 
+    // CAMERA FILTER CONFIG — GIỮ NGUYÊN DỮ LIỆU GỐC, CHỈ NỐI THÊM
     try {
       var cfg = {};
       try { cfg = JSON.parse(obj.entries.camera_filter_config || "{}"); } catch (e) { cfg = {}; }
       if (!cfg || typeof cfg !== "object") cfg = {};
 
-      var pf = Array.isArray(cfg.picker_filters) ? cfg.picker_filters.slice() : [];
-      var sf = Array.isArray(cfg.sheet_filters) ? cfg.sheet_filters.slice() : [];
-      var rf = Array.isArray(cfg.remote_filters) ? cfg.remote_filters.slice() : [];
-
+      // Danh sách gốc đầy đủ (dùng để đối chiếu nếu server thiếu)
+      var ORIGINAL_GROUPS = [
+        { id: "group_goofy", title: { en: "Goofy" }, filterIds: ["okay_wig","influencer","looks_maxxing","toothless","bye_brows"] },
+        { id: "group_looks", title: { en: "Looks" }, filterIds: ["bowling_ball","blonde_bleached","beard","bob_cut","buns","tatted","mohawk","braces","bye_brows"] },
+        { id: "group_celebrate", title: { en: "Celebrate" }, filterIds: ["slimed","princess","disco_lights","cash_money","happy_birthday"] },
+        { id: "group_cute", title: { en: "Cute" }, filterIds: ["cutesy","sticker_face","flower_crown","love_bug"] },
+        { id: "group_costumes", title: { en: "Costumes" }, filterIds: ["wedding","cowboy_cowgirl","giraffe","clown"] },
+        { id: "group_holidays", title: { en: "Holidays" }, filterIds: ["easter_bunney_cutout","easter_chick_cutout","bearded","leprechaun","lucky_face","sweet_hearts","elf_cutout","santa_cutout","frosty"] }
+      ];
       var ORIGINAL_PICKER = [
         "okay_wig","influencer","looks_maxxing","toothless","bye_brows",
         "bowling_ball","blonde_bleached","beard","bob_cut","buns",
@@ -70,24 +77,45 @@
         "clown","easter_bunney_cutout","easter_chick_cutout","bearded","leprechaun",
         "lucky_face","sweet_hearts","elf_cutout","santa_cutout","frosty"
       ];
-      ORIGINAL_PICKER.forEach(function (id) { if (pf.indexOf(id) < 0) pf.push(id); });
 
+      // Nếu cfg chưa có gì (server trả thiếu) thì dựng tối thiểu từ danh sách gốc
+      if (!Array.isArray(cfg.picker_filters)) cfg.picker_filters = [];
+      if (!Array.isArray(cfg.sheet_filters)) cfg.sheet_filters = [];
+      if (!Array.isArray(cfg.remote_filters)) cfg.remote_filters = [];
+
+      // Bổ sung gốc nếu thiếu
+      ORIGINAL_PICKER.forEach(function (id) {
+        if (cfg.picker_filters.indexOf(id) < 0) cfg.picker_filters.push(id);
+      });
+      if (!cfg.sheet_filters.length) {
+        cfg.sheet_filters = ORIGINAL_GROUPS.slice();
+      } else {
+        // Ghép nhóm gốc vào nếu nhóm đó chưa có
+        ORIGINAL_GROUPS.forEach(function (g) {
+          var has = cfg.sheet_filters.some(function (x) { return x && (x.id === g.id || (x.title && x.title.en === g.title.en)); });
+          if (!has) cfg.sheet_filters.push(g);
+        });
+      }
+
+      // Các UID mới của bạn
       var FRAME_SHIN = "khung_nh_shin_chan_vi_n_m_nh";
       var FRAME_HK = "khung_hello_kitty_pastel_ng_t_ng_o";
       var PB4 = "photobooth_4cut";
       var AI_IDS = ["stk_rose_flower","stk_shrek_ogre","stk_superhero_cape","stk_fireworks","stk_minecraft","stk_harry_potter"];
 
       [FRAME_SHIN, FRAME_HK, PB4].concat(AI_IDS).forEach(function (id) {
-        if (pf.indexOf(id) < 0) pf.push(id);
+        if (cfg.picker_filters.indexOf(id) < 0) cfg.picker_filters.push(id);
       });
 
-      sf = sf.filter(function (g) {
+      // Nối 3 nhóm mới vào CUỐI sheet_filters
+      cfg.sheet_filters = cfg.sheet_filters.filter(function (g) {
         return g && g.id !== "group_frames" && g.id !== "group_photobooth" && g.id !== "group_hot_ai_3d";
       });
-      sf.push({ id:"group_frames", title:{en:"Frames"}, filterIds:[FRAME_SHIN,FRAME_HK], filter_ids:[FRAME_SHIN,FRAME_HK] });
-      sf.push({ id:"group_photobooth", title:{en:"Photobooth"}, filterIds:[PB4], filter_ids:[PB4] });
-      sf.push({ id:"group_hot_ai_3d", title:{en:"AI 3D"}, filterIds:AI_IDS, filter_ids:AI_IDS });
+      cfg.sheet_filters.push({ id:"group_frames", title:{en:"Khung Viền"}, filterIds:[FRAME_SHIN,FRAME_HK], filter_ids:[FRAME_SHIN,FRAME_HK] });
+      cfg.sheet_filters.push({ id:"group_photobooth", title:{en:"Photobooth"}, filterIds:[PB4], filter_ids:[PB4] });
+      cfg.sheet_filters.push({ id:"group_hot_ai_3d", title:{en:"AI 3D"}, filterIds:AI_IDS, filter_ids:AI_IDS });
 
+      // Thêm remote_filters cho các UID mới nếu thiếu
       var remoteNew = [
         { uid:"stk_rose_flower", id:"stk_rose_flower", name:"Rose", type:"normal", style:"cutout", category:"AI 3D", icon:{url:"https://locket.ngocson25.workers.dev/assets/stickers/stk_rose_flower.png"}, imageUrl:"https://locket.ngocson25.workers.dev/assets/stickers/stk_rose_flower.png", overlayImageUrl:"https://locket.ngocson25.workers.dev/assets/stickers/stk_rose_flower.png", unlocked:true },
         { uid:"stk_shrek_ogre", id:"stk_shrek_ogre", name:"Ogre", type:"normal", style:"cutout", category:"AI 3D", icon:{url:"https://locket.ngocson25.workers.dev/assets/stickers/stk_shrek_ogre.png"}, imageUrl:"https://locket.ngocson25.workers.dev/assets/stickers/stk_shrek_ogre.png", overlayImageUrl:"https://locket.ngocson25.workers.dev/assets/stickers/stk_shrek_ogre.png", unlocked:true },
@@ -95,24 +123,21 @@
         { uid:"stk_fireworks", id:"stk_fireworks", name:"Fireworks", type:"normal", style:"cutout", category:"AI 3D", icon:{url:"https://locket.ngocson25.workers.dev/assets/stickers/stk_fireworks.png"}, imageUrl:"https://locket.ngocson25.workers.dev/assets/stickers/stk_fireworks.png", overlayImageUrl:"https://locket.ngocson25.workers.dev/assets/stickers/stk_fireworks.png", unlocked:true },
         { uid:"stk_minecraft", id:"stk_minecraft", name:"Blocks", type:"normal", style:"cutout", category:"AI 3D", icon:{url:"https://locket.ngocson25.workers.dev/assets/stickers/stk_minecraft.png"}, imageUrl:"https://locket.ngocson25.workers.dev/assets/stickers/stk_minecraft.png", overlayImageUrl:"https://locket.ngocson25.workers.dev/assets/stickers/stk_minecraft.png", unlocked:true },
         { uid:"stk_harry_potter", id:"stk_harry_potter", name:"Wizard", type:"normal", style:"cutout", category:"AI 3D", icon:{url:"https://locket.ngocson25.workers.dev/assets/stickers/stk_harry_potter.png"}, imageUrl:"https://locket.ngocson25.workers.dev/assets/stickers/stk_harry_potter.png", overlayImageUrl:"https://locket.ngocson25.workers.dev/assets/stickers/stk_harry_potter.png", unlocked:true },
-        { uid:FRAME_SHIN, id:FRAME_SHIN, name:"Frame A", type:"normal", style:"frame", category:"Frames", icon:{url:HK_URL}, imageUrl:HK_URL, overlayImageUrl:HK_URL, unlocked:true },
-        { uid:FRAME_HK, id:FRAME_HK, name:"Frame B", type:"normal", style:"frame", category:"Frames", icon:{url:HK_URL}, imageUrl:HK_URL, overlayImageUrl:HK_URL, unlocked:true },
+        { uid:FRAME_SHIN, id:FRAME_SHIN, name:"Frame A", type:"normal", style:"frame", category:"Khung Viền", icon:{url:HK_URL}, imageUrl:HK_URL, overlayImageUrl:HK_URL, unlocked:true },
+        { uid:FRAME_HK, id:FRAME_HK, name:"Frame B", type:"normal", style:"frame", category:"Khung Viền", icon:{url:HK_URL}, imageUrl:HK_URL, overlayImageUrl:HK_URL, unlocked:true },
         { uid:PB4, id:PB4, name:"Photo Strip", type:"normal", style:"cutout", category:"Photobooth", icon:{url:BUNNY_URL}, imageUrl:BUNNY_URL, overlayImageUrl:BUNNY_URL, unlocked:true }
       ];
       remoteNew.forEach(function (it) {
-        var exists = rf.some(function (x) { return x && (x.uid === it.uid || x.id === it.uid); });
-        if (!exists) rf.push(it);
+        var exists = cfg.remote_filters.some(function (x) { return x && (x.uid === it.uid || x.id === it.uid); });
+        if (!exists) cfg.remote_filters.push(it);
       });
 
-      cfg.picker_filters = pf;
-      cfg.sheet_filters = sf;
-      cfg.remote_filters = rf;
       cfg.allows_custom_filters = true;
       cfg.show_filter_button = true;
       cfg.sheet_enabled = true;
 
       obj.entries.camera_filter_config = JSON.stringify(cfg);
-      obj.entries.celebrity_filter_config = JSON.stringify({ celebrityUid: "custom_admin", cameraFilterConfig: cfg });
+      obj.entries.celebrity_filter_config = JSON.stringify({ celebrityUid:"custom_admin", cameraFilterConfig: cfg });
     } catch (e) {}
 
     obj.entries.cache_ttl_seconds = "0";
